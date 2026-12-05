@@ -1,0 +1,25 @@
+gmod-kt-redis
+=============
+
+Requirements:
+  - A running Garry's Mod dedicated server
+  - A compatible version of gmod-kt
+  - A running Redis server
+
+Installation:
+
+1. Extract the archive.
+2. Merge the included garrysmod directory with the
+   garrysmod directory of your server.
+3. Add "gmod-kt-redis" to garrysmod/kotlin/autoload.txt
+   to load the module automatically.
+4. Restart your server.
+
+Alternatively, load the module manually:
+
+    lua_run kotlin.load("gmod-kt-redis")
+
+Do not move or rename the dependencies.jar file.
+
+gmod-kt:
+https://github.com/feeeedox/gmod-kt

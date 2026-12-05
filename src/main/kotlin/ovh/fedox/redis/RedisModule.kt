@@ -14,7 +14,7 @@ import ovh.fedox.redis.lua.meta.RedisClientMeta
 class RedisModule : IModule {
 
     override val name = "gmkt-redis"
-    override val moduleVersion = "1.0.0"
+    override val moduleVersion = "0.0.0"
 
     private val worker = LuaAsync("gmkt-redis-worker")
     private val registry = RedisClientRegistry()
