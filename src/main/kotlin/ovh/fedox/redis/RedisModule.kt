@@ -70,7 +70,7 @@ class RedisModule : IModule {
 
                 if (previous == null) {
                     failure = error
-                } else if (previous !== error) {
+                } else {
                     previous.addSuppressed(error)
                 }
             }

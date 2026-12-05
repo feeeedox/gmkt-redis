@@ -10,9 +10,7 @@ class RedisClientRegistry {
     }
 
     fun unregister(client: RedisClient) {
-        if (clients.remove(client)) {
-            client.close()
-        }
+        clients.remove(client)
     }
 
     fun closeAll() {

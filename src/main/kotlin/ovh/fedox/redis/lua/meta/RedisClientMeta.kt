@@ -8,6 +8,7 @@ import ovh.fedox.redis.client.RedisClient
 import ovh.fedox.redis.event.EventRegistry
 import ovh.fedox.redis.lua.meta.client.connectionMethods
 import ovh.fedox.redis.lua.meta.client.eventMethods
+import ovh.fedox.redis.lua.meta.client.keyMethods
 import ovh.fedox.redis.lua.meta.client.stringMethods
 
 object RedisClientMeta {
@@ -18,6 +19,7 @@ object RedisClientMeta {
         events: EventRegistry
     ): LuaMetaExport = lua.exportMetaTable<RedisClient>("RedisClient") {
         connectionMethods()
+        keyMethods(worker)
         eventMethods(events)
         stringMethods(worker)
     }

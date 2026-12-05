@@ -7,7 +7,7 @@ class RedisClientFactory(
 ) {
 
     fun create(config: RedisConfig): RedisClient {
-        val client = RedisClient(config)
+        val client = RedisClient(config, registry)
 
         return registry.register(client)
     }

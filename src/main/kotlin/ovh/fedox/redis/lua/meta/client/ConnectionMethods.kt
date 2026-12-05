@@ -20,4 +20,9 @@ internal fun LuaMetaTableBuilder<RedisClient>.connectionMethods() {
         1
     }
 
+    method("disconnect") { client ->
+        client.close()
+        0
+    }
+
 }

@@ -4,7 +4,7 @@ import io.lettuce.core.RedisURI
 import ovh.fedox.redis.config.RedisConfig
 import io.lettuce.core.RedisClient as LettuceRedisClient
 
-class RedisClient(val config: RedisConfig) : AutoCloseable {
+class RedisClient(val config: RedisConfig, val registry: RedisClientRegistry) : AutoCloseable {
 
     private val uri = RedisURI.Builder
         .redis(config.host, config.port)
@@ -32,6 +32,7 @@ class RedisClient(val config: RedisConfig) : AutoCloseable {
         } finally {
             client.shutdown()
         }
+        registry.unregister(this)
     }
 
 }
