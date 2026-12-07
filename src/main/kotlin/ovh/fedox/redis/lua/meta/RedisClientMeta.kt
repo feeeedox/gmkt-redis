@@ -6,10 +6,7 @@ import gmod.util.LuaMetaExport
 import gmod.util.exportMetaTable
 import ovh.fedox.redis.client.RedisClient
 import ovh.fedox.redis.event.EventRegistry
-import ovh.fedox.redis.lua.meta.client.connectionMethods
-import ovh.fedox.redis.lua.meta.client.eventMethods
-import ovh.fedox.redis.lua.meta.client.keyMethods
-import ovh.fedox.redis.lua.meta.client.stringMethods
+import ovh.fedox.redis.lua.meta.client.*
 
 object RedisClientMeta {
 
@@ -22,6 +19,7 @@ object RedisClientMeta {
         keyMethods(worker)
         eventMethods(events)
         stringMethods(worker)
+        hashMethods(worker)
     }
 
 }
