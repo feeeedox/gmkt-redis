@@ -154,24 +154,8 @@ internal fun LuaMetaTableBuilder<RedisClient>.stringMethods(worker: LuaAsync) {
     }
 
     method("mset") { client ->
-        val keyValuePairs = readList(2) { index ->
-            getField(index, "key")
-            val key = requireString(top, "key")
-            pop()
-
-            getField(index, "value")
-
-            val value: String = try {
-                requireString(top, "value")
-            } catch (e: Exception) {
-                requireNumber(top, "value").toString()
-            } finally {
-                pop()
-            }
-
-            key to value
-        }.toMap()
-
+        val keyValuePairs = readStringMap(2) { getString(it) }
+        
         submitCommand(
             worker = worker,
             callbackIndex = 3,
