@@ -5,20 +5,25 @@ import gmod.IModule
 import gmod.util.LuaAsync
 import gmod.util.LuaExport
 import gmod.util.LuaMetaExport
+import gmod.util.LuaRegistrations
 import ovh.fedox.redis.client.RedisClientFactory
 import ovh.fedox.redis.client.RedisClientRegistry
 import ovh.fedox.redis.event.EventRegistry
 import ovh.fedox.redis.lua.RedisLibrary
 import ovh.fedox.redis.lua.meta.RedisClientMeta
+import ovh.fedox.redis.registry.PubSubRegistry
+import kotlin.time.Duration
 
 class RedisModule : IModule {
 
     override val name = "gmkt-redis"
     override val moduleVersion = "0.0.0"
 
+    private val registrations = LuaRegistrations("gmkt-redis")
     private val worker = LuaAsync("gmkt-redis-worker")
     private val registry = RedisClientRegistry()
-    private val factory = RedisClientFactory(registry)
+    private val pubSubRegistry = PubSubRegistry()
+    private val factory = RedisClientFactory(registry, pubSubRegistry)
     private val events = EventRegistry()
 
     private var exports: LuaExport? = null
@@ -33,17 +38,24 @@ class RedisModule : IModule {
         worker.install(lua)
         workerInstalled = true
 
-        val meta = RedisClientMeta.register(lua, worker, events)
+        registrations.every(lua, "pubsub", Duration.ZERO) {
+            pubSubRegistry.drain(this)
+        }
+
+        val meta = RedisClientMeta.register(lua, worker, events, pubSubRegistry)
 
         clientMeta = meta
         exports = RedisLibrary.register(lua, worker, factory, meta)
     }
 
+
     override fun unload(lua: ILua) {
         try {
             cleanup(
+                { registrations.close(lua) },
                 { exports?.close(lua) },
                 { clientMeta?.close(lua) },
+                { pubSubRegistry.clear(lua) },
                 { events.clear(lua) },
                 {
                     if (workerInstalled) {
@@ -78,5 +90,4 @@ class RedisModule : IModule {
 
         failure?.let { throw it }
     }
-
 }

@@ -31,7 +31,9 @@ object RedisConnect {
         return lua.submitCommand(
             worker = worker,
             callbackIndex = callbackIndex,
-            work = { factory.create(config) },
+            work = {
+                factory.create(config)
+            },
             pushValue = { client -> pushUserType(client, meta.type) }
         )
     }

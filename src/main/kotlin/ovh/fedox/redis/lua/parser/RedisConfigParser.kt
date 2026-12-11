@@ -19,6 +19,10 @@ object RedisConfigParser {
             argError(index, "Expected table or nil")
         }
 
+        getField(index, "name")
+        config.name = optionalString(top, "name")
+        pop()
+
         getField(index, "host")
         config.host = optionalString(top, "host") ?: config.host
         pop()

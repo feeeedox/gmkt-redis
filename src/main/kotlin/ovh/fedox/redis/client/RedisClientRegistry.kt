@@ -23,4 +23,8 @@ class RedisClientRegistry {
         }
     }
 
+    fun findByName(name: String): RedisClient? {
+        return clients.firstOrNull { it.config.name == name }
+    }
+
 }

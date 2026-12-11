@@ -7,19 +7,22 @@ import gmod.util.exportMetaTable
 import ovh.fedox.redis.client.RedisClient
 import ovh.fedox.redis.event.EventRegistry
 import ovh.fedox.redis.lua.meta.client.*
+import ovh.fedox.redis.registry.PubSubRegistry
 
 object RedisClientMeta {
 
     fun register(
         lua: ILua,
         worker: LuaAsync,
-        events: EventRegistry
+        events: EventRegistry,
+        pubSubRegistry: PubSubRegistry
     ): LuaMetaExport = lua.exportMetaTable<RedisClient>("RedisClient") {
-        connectionMethods()
+        connectionMethods(worker, pubSubRegistry)
         keyMethods(worker)
         eventMethods(events)
         stringMethods(worker)
         hashMethods(worker)
+        pubSubMethods(worker, pubSubRegistry)
     }
 
 }
