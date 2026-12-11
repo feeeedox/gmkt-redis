@@ -2,8 +2,12 @@ package ovh.fedox.redis.registry
 
 import gmod.ILua
 import gmod.LuaReference
+import gmod.util.LuaRegistrations
 import ovh.fedox.redis.client.RedisClient
 import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.time.Duration
+
+private const val MESSAGES_PER_TICK = 32
 
 private data class PubSubMessage(
     val client: RedisClient,
@@ -36,15 +40,21 @@ class PubSubRegistry {
             MutableMap<String, MutableMap<String, LuaReference>>
             >()
 
-    private val pending = ConcurrentLinkedQueue<PubSubMessage>()
-    private val pendingPatterns = ConcurrentLinkedQueue<PubSubPatternMessage>()
+    private class Delivery {
+        val registrations = LuaRegistrations("gmkt-redis")
+        val pending = ConcurrentLinkedQueue<PubSubMessage>()
+        val pendingPatterns = ConcurrentLinkedQueue<PubSubPatternMessage>()
+    }
+
+    @Volatile
+    private var delivery: Delivery? = null
 
     fun enqueueMessage(
         client: RedisClient,
         channel: String,
         message: String
     ) {
-        pending.offer(PubSubMessage(client, channel, message))
+        delivery?.pending?.offer(PubSubMessage(client, channel, message))
     }
 
     fun enqueuePatternMessage(
@@ -53,12 +63,13 @@ class PubSubRegistry {
         channel: String,
         message: String
     ) {
-        pendingPatterns.offer(PubSubPatternMessage(client, pattern, channel, message))
+        delivery?.pendingPatterns?.offer(PubSubPatternMessage(client, pattern, channel, message))
     }
 
-    fun drain(lua: ILua) {
-        repeat(32) {
-            val message = pending.poll() ?: return@repeat
+    private fun drain(lua: ILua, active: Delivery) {
+        for (index in 0 until MESSAGES_PER_TICK) {
+            if (delivery !== active) return
+            val message = active.pending.poll() ?: break
 
             dispatchMessage(
                 lua,
@@ -68,8 +79,9 @@ class PubSubRegistry {
             )
         }
 
-        repeat(32) {
-            val patternMsg = pendingPatterns.poll() ?: return@repeat
+        for (index in 0 until MESSAGES_PER_TICK) {
+            if (delivery !== active) return
+            val patternMsg = active.pendingPatterns.poll() ?: break
 
             dispatchPatternMessage(
                 lua,
@@ -88,17 +100,7 @@ class PubSubRegistry {
         identifier: String,
         callback: LuaReference
     ) {
-        val channels = subscriptions.getOrPut(client) {
-            mutableMapOf()
-        }
-
-        val listeners = channels.getOrPut(channel) {
-            mutableMapOf()
-        }
-
-        listeners.put(identifier, callback)?.let {
-            lua.referenceFree(it)
-        }
+        addSubscription(subscriptions, lua, client, channel, identifier, callback)
     }
 
     fun psubscribe(
@@ -117,28 +119,7 @@ class PubSubRegistry {
         channel: String,
         identifier: String
     ): UnsubscribeResult {
-        val channels = subscriptions[client]
-            ?: return UnsubscribeResult.NOT_FOUND
-
-        val listeners = channels[channel]
-            ?: return UnsubscribeResult.NOT_FOUND
-
-        val callback = listeners.remove(identifier)
-            ?: return UnsubscribeResult.NOT_FOUND
-
-        lua.referenceFree(callback)
-
-        if (listeners.isNotEmpty()) {
-            return UnsubscribeResult.REMOVED
-        }
-
-        channels.remove(channel)
-
-        if (channels.isEmpty()) {
-            subscriptions.remove(client)
-        }
-
-        return UnsubscribeResult.CHANNEL_EMPTY
+        return removeSubscription(subscriptions, lua, client, channel, identifier)
     }
 
     fun punsubscribe(
@@ -166,16 +147,29 @@ class PubSubRegistry {
         freeClientSubscriptions(subscriptions, lua, client)
         freeClientSubscriptions(patternSubscriptions, lua, client)
 
-        pending.removeIf { it.client === client }
-        pendingPatterns.removeIf { it.client === client }
+        if (subscriptions.isEmpty() && patternSubscriptions.isEmpty()) {
+            stopDelivery(lua)
+        } else {
+            delivery?.let { active ->
+                active.pending.removeIf { it.client === client }
+                active.pendingPatterns.removeIf { it.client === client }
+            }
+        }
     }
 
     fun clear(lua: ILua) {
-        pending.clear()
-        pendingPatterns.clear()
+        try {
+            stopDelivery(lua)
+        } finally {
+            freeAllSubscriptions(subscriptions, lua)
+            freeAllSubscriptions(patternSubscriptions, lua)
+        }
+    }
 
-        freeAllSubscriptions(subscriptions, lua)
-        freeAllSubscriptions(patternSubscriptions, lua)
+    private fun stopDelivery(lua: ILua) {
+        val active = delivery ?: return
+        delivery = null
+        active.registrations.close(lua)
     }
 
     private fun addSubscription(
@@ -186,6 +180,19 @@ class PubSubRegistry {
         identifier: String,
         callback: LuaReference
     ) {
+        if (delivery == null) {
+            val active = Delivery()
+            try {
+                active.registrations.every(lua, "pubsub", Duration.ZERO) {
+                    drain(this, active)
+                }
+            } catch (error: Exception) {
+                lua.referenceFree(callback)
+                throw error
+            }
+            delivery = active
+        }
+
         val keys = target.getOrPut(client) {
             mutableMapOf()
         }
@@ -225,6 +232,10 @@ class PubSubRegistry {
 
         if (keys.isEmpty()) {
             target.remove(client)
+        }
+
+        if (subscriptions.isEmpty() && patternSubscriptions.isEmpty()) {
+            stopDelivery(lua)
         }
 
         return UnsubscribeResult.CHANNEL_EMPTY

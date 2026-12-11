@@ -5,21 +5,18 @@ import gmod.IModule
 import gmod.util.LuaAsync
 import gmod.util.LuaExport
 import gmod.util.LuaMetaExport
-import gmod.util.LuaRegistrations
 import ovh.fedox.redis.client.RedisClientFactory
 import ovh.fedox.redis.client.RedisClientRegistry
 import ovh.fedox.redis.event.EventRegistry
 import ovh.fedox.redis.lua.RedisLibrary
 import ovh.fedox.redis.lua.meta.RedisClientMeta
 import ovh.fedox.redis.registry.PubSubRegistry
-import kotlin.time.Duration
 
 class RedisModule : IModule {
 
     override val name = "gmkt-redis"
     override val moduleVersion = "0.0.0"
 
-    private val registrations = LuaRegistrations("gmkt-redis")
     private val worker = LuaAsync("gmkt-redis-worker")
     private val registry = RedisClientRegistry()
     private val pubSubRegistry = PubSubRegistry()
@@ -38,10 +35,6 @@ class RedisModule : IModule {
         worker.install(lua)
         workerInstalled = true
 
-        registrations.every(lua, "pubsub", Duration.ZERO) {
-            pubSubRegistry.drain(this)
-        }
-
         val meta = RedisClientMeta.register(lua, worker, events, pubSubRegistry)
 
         clientMeta = meta
@@ -52,10 +45,9 @@ class RedisModule : IModule {
     override fun unload(lua: ILua) {
         try {
             cleanup(
-                { registrations.close(lua) },
+                { pubSubRegistry.clear(lua) },
                 { exports?.close(lua) },
                 { clientMeta?.close(lua) },
-                { pubSubRegistry.clear(lua) },
                 { events.clear(lua) },
                 {
                     if (workerInstalled) {
