@@ -22,6 +22,7 @@ object RedisClientMeta {
         eventMethods(events)
         stringMethods(worker)
         hashMethods(worker)
+        listMethods(worker)
         pubSubMethods(worker, pubSubRegistry)
     }
 
