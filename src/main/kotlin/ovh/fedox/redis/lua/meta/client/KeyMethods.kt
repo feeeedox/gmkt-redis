@@ -1,139 +1,44 @@
 package ovh.fedox.redis.lua.meta.client
 
-import gmod.LuaType
-import gmod.util.*
+import gmod.util.LuaAsync
+import gmod.util.LuaMetaTableBuilder
 import ovh.fedox.redis.client.RedisClient
-import ovh.fedox.redis.lua.submitCommand
+import ovh.fedox.redis.util.*
 
 internal fun LuaMetaTableBuilder<RedisClient>.keyMethods(worker: LuaAsync) {
     method("del") { client ->
-        if (!isType(2, LuaType.STRING) && !isType(2, LuaType.TABLE)) {
-            throw IllegalArgumentException("Expected string or table for key(s)")
-        }
+        val keys = RedisReaders.strings("keys").invoke(this, 2)
 
-        var keys = listOf<String>()
-
-        if (isType(2, LuaType.STRING)) {
-            keys = listOf(requireString(2, "key"))
-        } else if (isType(2, LuaType.TABLE)) {
-            keys = readList(2) { getString(it) }
-        }
-
-        submitCommand(
+        redisCommand(
             worker = worker,
             callbackIndex = 3,
-            work = {
-                client.sync.del(*keys.toTypedArray())
-            },
-            pushValue = { value ->
-                if (value == null) {
-                    pushNil()
-                } else {
-                    pushNumber(value.toDouble())
-                }
-            }
+            work = { client.sync.del(*keys.toTypedArray()) },
+            push = RedisPushers.LONG
         )
-
-        0
     }
 
-    method("exists") { client ->
-        val key = requireString(2, "key")
-
-        submitCommand(
-            worker = worker,
-            callbackIndex = 3,
-            work = {
-                client.sync.exists(key)
-            },
-            pushValue = { value ->
-                if (value == null) {
-                    pushNil()
-                } else {
-                    pushNumber(value.toDouble())
-                }
-            }
-        )
-        0
+    keyMethod("exists", worker, RedisPushers.LONG) { key ->
+        sync.exists(key)
     }
 
-    method("expire") { client ->
-        val key = requireString(2, "key")
-        val seconds = requireNumber(3, "seconds").toLong()
-
-        submitCommand(
-            worker = worker,
-            callbackIndex = 4,
-            work = {
-                client.sync.expire(key, seconds)
-            },
-            pushValue = { value ->
-                if (value == null) {
-                    pushNil()
-                } else {
-                    pushBool(value)
-                }
-            }
-        )
-        0
+    keyArgMethod(
+        name = "expire",
+        worker = worker,
+        read = RedisReaders.long("seconds"),
+        push = RedisPushers.BOOLEAN
+    ) { key, seconds ->
+        sync.expire(key, seconds)
     }
 
-    method("ttl") { client ->
-        val key = requireString(2, "key")
-
-        submitCommand(
-            worker = worker,
-            callbackIndex = 4,
-            work = {
-                client.sync.ttl(key)
-            },
-            pushValue = { value ->
-                if (value == null) {
-                    pushNil()
-                } else {
-                    pushNumber(value.toDouble())
-                }
-            }
-        )
-        0
+    keyMethod("ttl", worker, RedisPushers.LONG) { key ->
+        sync.ttl(key)
     }
 
-    method("persist") { client ->
-        val key = requireString(2, "key")
-
-        submitCommand(
-            worker = worker,
-            callbackIndex = 3,
-            work = {
-                client.sync.persist(key)
-            },
-            pushValue = { value ->
-                if (value == null) {
-                    pushNil()
-                } else {
-                    pushBool(value)
-                }
-            }
-        )
-        0
+    keyMethod("persist", worker, RedisPushers.BOOLEAN) { key ->
+        sync.persist(key)
     }
 
-    method("type") { client ->
-        val key = requireString(2, "key")
-
-        submitCommand(
-            worker = worker,
-            callbackIndex = 3,
-            work = {
-                client.sync.type(key)
-            },
-            pushValue = { value ->
-                if (value == null) {
-                    pushNil()
-                } else {
-                    pushString(value)
-                }
-            }
-        )
+    keyMethod("type", worker, RedisPushers.STRING) { key ->
+        sync.type(key)
     }
 }

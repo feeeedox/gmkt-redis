@@ -3,159 +3,87 @@ package ovh.fedox.redis.lua.meta.client
 import gmod.util.*
 import ovh.fedox.redis.client.RedisClient
 import ovh.fedox.redis.lua.submitCommand
+import ovh.fedox.redis.util.RedisPushers
+import ovh.fedox.redis.util.keyArgMethod
+import ovh.fedox.redis.util.keyMethod
+import ovh.fedox.redis.util.redisCommand
 
 internal fun LuaMetaTableBuilder<RedisClient>.stringMethods(worker: LuaAsync) {
 
-    method("set") { client ->
-        val key = requireString(2, "key")
-        val value = requireString(3, "value")
-
-        submitCommand(
-            worker = worker,
-            callbackIndex = 4,
-            work = { client.sync.set(key, value) == "OK" },
-            pushValue = { pushBool(it) }
-        )
+    keyArgMethod(
+        name = "set",
+        worker = worker,
+        read = { requireString(it, "value") },
+        push = RedisPushers.BOOLEAN
+    ) { key, value ->
+        sync.set(key, value) == "OK"
     }
 
-    method("get") { client ->
-        val key = requireString(2, "key")
-
-        submitCommand(
-            worker = worker,
-            callbackIndex = 3,
-            work = { client.sync.get(key) },
-            pushValue = { value ->
-                if (value == null) {
-                    pushNil()
-                } else {
-                    pushString(value)
-                }
-            }
-        )
+    keyMethod("get", worker, RedisPushers.STRING) { key ->
+        sync.get(key)
     }
 
-    method("incr") { client ->
-        val key = requireString(2, "key")
-
-        submitCommand(
-            worker = worker,
-            callbackIndex = 3,
-            work = { client.sync.incr(key) },
-            pushValue = { value ->
-                if (value == null) {
-                    pushNil()
-                } else {
-                    pushNumber(value.toDouble())
-                }
-            }
-        )
+    keyMethod("incr", worker, RedisPushers.LONG) { key ->
+        sync.incr(key)
     }
 
-    method("decr") { client ->
-        val key = requireString(2, "key")
-
-        submitCommand(
-            worker = worker,
-            callbackIndex = 3,
-            work = { client.sync.decr(key) },
-            pushValue = { value ->
-                if (value == null) {
-                    pushNil()
-                } else {
-                    pushNumber(value.toDouble())
-                }
-            }
-        )
+    keyMethod("decr", worker, RedisPushers.LONG) { key ->
+        sync.decr(key)
     }
 
-    method("incrby") { client ->
-        val key = requireString(2, "key")
-        val increment = requireNumber(3, "increment").toLong()
-
-        submitCommand(
-            worker = worker,
-            callbackIndex = 4,
-            work = { client.sync.incrby(key, increment) },
-            pushValue = { value ->
-                if (value == null) {
-                    pushNil()
-                } else {
-                    pushNumber(value.toDouble())
-                }
-            }
-        )
+    keyArgMethod(
+        name = "incrby",
+        worker = worker,
+        read = { requireNumber(it, "increment").toLong() },
+        push = RedisPushers.LONG
+    ) { key, increment ->
+        sync.incrby(key, increment)
     }
 
-    method("decrby") { client ->
-        val key = requireString(2, "key")
-        val decrement = requireNumber(3, "decrement").toLong()
-
-        submitCommand(
-            worker = worker,
-            callbackIndex = 4,
-            work = { client.sync.decrby(key, decrement) },
-            pushValue = { value ->
-                if (value == null) {
-                    pushNil()
-                } else {
-                    pushNumber(value.toDouble())
-                }
-            }
-        )
+    keyArgMethod(
+        name = "decrby",
+        worker = worker,
+        read = { requireNumber(it, "decrement").toLong() },
+        push = RedisPushers.LONG
+    ) { key, decrement ->
+        sync.decrby(key, decrement)
     }
 
-    method("append") { client ->
-        val key = requireString(2, "key")
-        val value = requireString(3, "value")
-
-        submitCommand(
-            worker = worker,
-            callbackIndex = 4,
-            work = { client.sync.append(key, value) },
-            pushValue = { value ->
-                if (value == null) {
-                    pushNil()
-                } else {
-                    pushNumber(value.toDouble())
-                }
-            }
-        )
+    keyArgMethod(
+        name = "append",
+        worker = worker,
+        read = { requireString(it, "value") },
+        push = RedisPushers.LONG
+    ) { key, value ->
+        sync.append(key, value)
     }
 
-    method("strlen") { client ->
-        val key = requireString(2, "key")
-
-        submitCommand(
-            worker = worker,
-            callbackIndex = 3,
-            work = { client.sync.strlen(key) },
-            pushValue = { value ->
-                if (value == null) {
-                    pushNil()
-                } else {
-                    pushNumber(value.toDouble())
-                }
-            }
-        )
+    keyMethod("strlen", worker, RedisPushers.LONG) { key ->
+        sync.strlen(key)
     }
 
     method("mget") { client ->
         val keys = readList(2) { getString(it) }
 
-        submitCommand(
+        redisCommand(
             worker = worker,
             callbackIndex = 3,
             work = { client.sync.mget(*keys.toTypedArray()) },
-            pushValue = { values ->
-                pushStringMap(values.associate { it.key to it.value }) { pushString(it) }
+            push = { values ->
+                pushStringMap(
+                    values
+                        .filter { it.hasValue() }
+                        .associate { it.key to it.value }
+                ) {
+                    pushString(it)
+                }
             }
         )
     }
 
     method("mset") { client ->
         val keyValuePairs = readStringMap(2) { getString(it) }
-        
+
         submitCommand(
             worker = worker,
             callbackIndex = 3,

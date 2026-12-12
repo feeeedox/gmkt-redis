@@ -4,25 +4,24 @@ import gmod.util.LuaAsync
 import gmod.util.LuaMetaTableBuilder
 import ovh.fedox.redis.client.RedisClient
 import ovh.fedox.redis.registry.PubSubRegistry
+import ovh.fedox.redis.util.RedisPushers
+import ovh.fedox.redis.util.getterMethod
 
 internal fun LuaMetaTableBuilder<RedisClient>.connectionMethods(
     worker: LuaAsync,
     pubSubRegistry: PubSubRegistry
 ) {
 
-    method("getHost") { client ->
-        pushString(client.config.host)
-        1
+    getterMethod("getHost", RedisPushers.STRING) {
+        config.host
     }
 
-    method("getPort") { client ->
-        pushNumber(client.config.port.toDouble())
-        1
+    getterMethod("getPort", RedisPushers.INT) {
+        config.port
     }
 
-    method("isConnected") { client ->
-        pushBool(client.isConnected)
-        1
+    getterMethod("isConnected", RedisPushers.BOOLEAN) {
+        isConnected
     }
 
     method("disconnect") { client ->
@@ -34,5 +33,4 @@ internal fun LuaMetaTableBuilder<RedisClient>.connectionMethods(
 
         0
     }
-
 }

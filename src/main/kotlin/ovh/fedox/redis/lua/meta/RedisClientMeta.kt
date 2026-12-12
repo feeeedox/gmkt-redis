@@ -23,6 +23,7 @@ object RedisClientMeta {
         stringMethods(worker)
         hashMethods(worker)
         listMethods(worker)
+        setMethods(worker)
         pubSubMethods(worker, pubSubRegistry)
     }
 

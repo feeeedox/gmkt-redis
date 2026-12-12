@@ -1,131 +1,85 @@
 package ovh.fedox.redis.lua.meta.client
 
 import gmod.LuaType
-import gmod.util.*
+import gmod.util.LuaAsync
+import gmod.util.LuaMetaTableBuilder
+import gmod.util.readStringMap
+import gmod.util.requireString
 import ovh.fedox.redis.client.RedisClient
-import ovh.fedox.redis.lua.submitCommand
+import ovh.fedox.redis.util.*
 
 internal fun LuaMetaTableBuilder<RedisClient>.hashMethods(worker: LuaAsync) {
 
     method("hset") { client ->
         val key = requireString(2, "key")
 
-        if (!isType(3, LuaType.STRING)) {
-            if (!isType(3, LuaType.TABLE)) {
-                argError(
-                    argument = 3,
-                    name = "field/value table",
-                    "Expected string or table for argument 3 (field), got ${
-                        getTypeName(
-                            getType(3)
-                        )
-                    }"
+        when {
+            isType(3, LuaType.TABLE) -> {
+                val fields = readStringMap(3) { getString(it) }.toMap()
+
+                redisCommand(
+                    worker = worker,
+                    callbackIndex = 4,
+                    work = { client.sync.hset(key, fields) },
+                    push = RedisPushers.LONG
                 )
             }
 
-            val fieldValueMap = readStringMap(3) { getString(it) }.toMap()
+            isType(3, LuaType.STRING) -> {
+                val field = requireString(3, "field")
+                val value = requireString(4, "value")
 
-            submitCommand(
-                worker = worker,
-                callbackIndex = 4,
-                work = { client.sync.hset(key, fieldValueMap) },
-                pushValue = { value -> pushNumber(value.toDouble()) }
-            )
+                redisCommand(
+                    worker = worker,
+                    callbackIndex = 5,
+                    work = { client.sync.hset(key, field, value) },
+                    push = RedisPushers.BOOLEAN
+                )
+            }
 
-            return@method 0
+            else -> argError(3, "expected table or string")
         }
-
-        val field = requireString(3, "field")
-
-        val value = requireString(4, "value")
-
-        submitCommand(
-            worker = worker,
-            callbackIndex = 5,
-            work = {
-                client.sync.hset(key, field, value)
-            },
-            pushValue = { value -> pushBool(value) }
-        )
-
-        0
     }
 
-    method("hget") { client ->
-        val key = requireString(2, "key")
-        val field = requireString(3, "field")
-
-        submitCommand(
-            worker = worker,
-            callbackIndex = 4,
-            work = { client.sync.hget(key, field) },
-            pushValue = { value ->
-                if (value == null) {
-                    pushNil()
-                } else {
-                    pushString(value)
-                }
-            }
-        )
-        0
+    keyArgMethod(
+        name = "hget",
+        worker = worker,
+        read = RedisReaders.string("field"),
+        push = RedisPushers.STRING
+    ) { key, field ->
+        sync.hget(key, field)
     }
 
-    method("hgetall") { client ->
-        val key = requireString(2, "key")
-
-        submitCommand(
-            worker = worker,
-            callbackIndex = 3,
-            work = { client.sync.hgetall(key) },
-            pushValue = { value ->
-                if (value == null) {
-                    pushNil()
-                } else {
-                    pushStringMap(value) { pushString(it) }
-                }
-            }
-        )
-        0
+    keyMethod("hgetall", worker, RedisPushers.STRING_MAP) { key ->
+        sync.hgetall(key)
     }
 
-    method("hdel") { client ->
-        val key = requireString(2, "key")
-        val field = requireString(3, "field")
-
-        submitCommand(
-            worker = worker,
-            callbackIndex = 4,
-            work = { client.sync.hdel(key, field) },
-            pushValue = { value -> pushNumber(value.toDouble()) }
-        )
-        0
+    keyArgMethod(
+        name = "hdel",
+        worker = worker,
+        read = RedisReaders.strings("field"),
+        push = RedisPushers.LONG
+    ) { key, field ->
+        sync.hdel(key, *field.toTypedArray())
     }
 
-    method("hexists") { client ->
-        val key = requireString(2, "key")
-        val field = requireString(3, "field")
-
-        submitCommand(
-            worker = worker,
-            callbackIndex = 4,
-            work = { client.sync.hexists(key, field) },
-            pushValue = { value -> pushBool(value) }
-        )
-        0
+    keyArgMethod(
+        name = "hexists",
+        worker = worker,
+        read = RedisReaders.string("field"),
+        push = RedisPushers.BOOLEAN
+    ) { key, field ->
+        sync.hexists(key, field)
     }
 
-    method("hincrby") { client ->
-        val key = requireString(2, "key")
-        val field = requireString(3, "field")
-        val increment = requireNumber(4, "increment").toLong()
-
-        submitCommand(
-            worker = worker,
-            callbackIndex = 5,
-            work = { client.sync.hincrby(key, field, increment) },
-            pushValue = { value -> pushNumber(value.toDouble()) }
-        )
-        0
-
+    keyTwoArgMethod(
+        name = "hincrby",
+        worker = worker,
+        readFirst = RedisReaders.string("field"),
+        readSecond = RedisReaders.long("increment"),
+        push = RedisPushers.LONG
+    ) { key, field, increment ->
+        sync.hincrby(key, field, increment)
     }
+
 }
